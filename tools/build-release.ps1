@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     构建带「IPV6 禁用默认关闭」补丁的发布包。
 
@@ -47,6 +47,21 @@ $built = Join-Path $pkgDir 'LeiGod-OneClick.ps1'
 & $patcher -Source $upstreamScript -Out $built
 if (-not (Test-Path -LiteralPath $built)) { throw '补丁器没有产出脚本' }
 
+# 在 IPv6 补丁之后适配顶栏、热更新锁及交互默认值。
+$generated = [IO.File]::ReadAllText($built).Replace("`r`n", "`n")
+$rules = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'client-compat.json')) | ConvertFrom-Json
+foreach ($rule in $rules) {
+    $i = $generated.IndexOf($rule.old, [StringComparison]::Ordinal)
+    if ($i -lt 0 -and $generated.Contains($rule.new)) { continue }
+    if ($i -lt 0 -or $i -ne $generated.LastIndexOf($rule.old, [StringComparison]::Ordinal)) {
+        throw ('客户端兼容规则需要适配：' + ($rule.old -split "`n")[0])
+    }
+    $generated = $generated.Remove($i, $rule.old.Length).Insert($i, $rule.new)
+}
+[IO.File]::WriteAllText($built, $generated.Replace("`n", "`r`n"), [Text.UTF8Encoding]::new($true))
+foreach ($f in '1-应用补丁.cmd','2-启动雷神.cmd','Start-Checked.ps1') {
+    Copy-Item -LiteralPath (Join-Path (Join-Path $PSScriptRoot 'launchers') $f) -Destination $pkgDir
+}
 # 4) 附带文件
 foreach ($f in @('Run-LeiGod-OneClick.cmd', 'Fix-Startup-Window.cmd', 'LICENSE')) {
     $src = Join-Path $RepoRoot $f
@@ -74,9 +89,9 @@ $readme = @'
 ----
 1. 把本压缩包完整解压（不要在压缩软件里直接双击运行）。
 2. 完全退出雷神，包括托盘图标。
-3. 双击 Run-LeiGod-OneClick.cmd，UAC 弹窗点“是”。
+3. 双击「1-应用补丁.cmd」。冻结客户端更新默认 N，单独锁定界面热更新默认 Y。
 4. 按提示输入 Y 或 N，直接回车使用默认值。
-5. 完成后记下备份位置，按任意键退出，再打开雷神。
+5. 完成后记下备份位置，按任意键退出，用「2-启动雷神.cmd」启动并核对哈希。
 
 还原
 ----

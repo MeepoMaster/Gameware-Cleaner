@@ -1,0 +1,38 @@
+[
+  {
+    "old": "    [switch]$Restore,\n    [string]$BackupDir = '',\n    [switch]$KeepUpdates,\n    [switch]$NoHosts,\n    [string]$HostsFile = '',",
+    "new": "    [switch]$Restore,\n    [string]$BackupDir = '',\n    [switch]$KeepUpdates = $true,\n    [switch]$LockRendererUpdates,\n    [switch]$NoHosts,\n    [string]$HostsFile = '',"
+  },
+  {
+    "old": "    $log.Add('移除顶栏口号轮播（HeaderLogoAdCarousel）') | Out-Null\n\n    $re = New-Object System.Text.RegularExpressions.Regex('class:ie\\(\\[\"header-logo\",\\{\"telecom-logo\":([A-Za-z_$][\\w$]*)\\.value,\"flex flex-aic dual-logo-layout\":!([A-Za-z_$][\\w$]*)\\.value&&!([A-Za-z_$][\\w$]*)\\.value\\}\\]\\)')\n    $m = $re.Match($s)\n    if (-not $m.Success) { throw '找不到顶栏 logo 的 class 绑定' }",
+    "new": "    $log.Add('移除顶栏口号轮播（HeaderLogoAdCarousel）') | Out-Null\n\n    $re = New-Object System.Text.RegularExpressions.Regex('class:[A-Za-z_$][\\w$]*\\(\\[\"header-logo\",\\{\"telecom-logo\":([A-Za-z_$][\\w$]*)\\.value,\"flex flex-aic dual-logo-layout\":!([A-Za-z_$][\\w$]*)\\.value&&!([A-Za-z_$][\\w$]*)\\.value\\}\\]\\)')\n    $m = $re.Match($s)\n    if (-not $m.Success) { throw '找不到顶栏 logo 的 class 绑定' }"
+  },
+  {
+    "old": "    $b = Get-ComponentBounds $s 'HeaderGameSearch'\n    $local = $s.Substring($b.Start, $b.End - $b.Start)\n    $re = New-Object System.Text.RegularExpressions.Regex('([A-Za-z_$][\\w$]*)\\.value\\?[A-Za-z_$][\\w$]*\\(\"\",!0\\):\\(C\\(\\),Te\\(')\n    $m = $re.Match($local)\n    if (-not $m.Success) { throw '找不到搜索框游戏名轮播' }",
+    "new": "    $b = Get-ComponentBounds $s 'HeaderGameSearch'\n    $local = $s.Substring($b.Start, $b.End - $b.Start)\n    $re = New-Object System.Text.RegularExpressions.Regex('([A-Za-z_$][\\w$]*)\\.value\\?[A-Za-z_$][\\w$]*\\(\"\",!0\\):\\((?<node>[A-Za-z_$][\\w$]*\\(\\),[A-Za-z_$][\\w$]*\\([A-Za-z_$][\\w$]*,\\{ref_key:\"carouselRef\")')\n    $m = $re.Match($local)\n    if (-not $m.Success) { throw '找不到搜索框游戏名轮播' }"
+  },
+  {
+    "old": "\n    $abs = $b.Start + $m.Index\n    $secondRel = $m.Index + $m.Value.LastIndexOf('(C(),Te(')\n    $open = $b.Start + $secondRel\n    $close = Find-MatchingChar $s $open ([char]40) ([char]41)",
+    "new": "\n    $abs = $b.Start + $m.Index\n    $secondRel = $m.Index + ($m.Groups['node'].Index - $m.Index - 1)\n    $open = $b.Start + $secondRel\n    $close = Find-MatchingChar $s $open ([char]40) ([char]41)"
+  },
+  {
+    "old": "    $log.Add('移除搜索框游戏名轮播（' + $len + ' 字节）') | Out-Null\n\n    $s = Invoke-RegexOnce $s '([A-Za-z_$][\\w$]*)\\.value\\|\\|([A-Za-z_$][\\w$]*)\\.value\\?Lt\\(' {\n        param($mm)\n        '!0?Lt('\n    } '让搜索输入框常驻'\n    $log.Add('搜索输入框改为常驻显示') | Out-Null\n",
+    "new": "    $log.Add('移除搜索框游戏名轮播（' + $len + ' 字节）') | Out-Null\n\n    $b = Get-ComponentBounds $s 'HeaderGameSearch'\n    $local = $s.Substring($b.Start, $b.End - $b.Start)\n    $local = Invoke-RegexOnce $local '[A-Za-z_$][\\w$]*\\.value\\|\\|[A-Za-z_$][\\w$]*\\.value\\?(?=[A-Za-z_$][\\w$]*\\(\\([A-Za-z_$][\\w$]*\\(\\),[A-Za-z_$][\\w$]*\\(\"input\",)' {\n        param($mm)\n        '!0?'\n    } '让搜索输入框常驻'\n    $s = $s.Substring(0, $b.Start) + $local + $s.Substring($b.End)\n    $log.Add('搜索输入框改为常驻显示') | Out-Null\n"
+  },
+  {
+    "old": "    if ($KeepUpdates) {\n        Write-Log '按 -KeepUpdates 跳过停更'\n        Unlock-LeigodHotUpdate $InstallRoot\n        return\n    }",
+    "new": "    if ($KeepUpdates) {\n        Write-Log '按 -KeepUpdates 跳过停更'\n        if ($LockRendererUpdates) {\n            Lock-LeigodHotUpdate -InstallRoot $InstallRoot -BackupPath $BackupPath -Manifest $Manifest\n            $rules = Get-HotUpdateLockRules\n            $inline = Join-Path $InstallRoot 'resources\\inline'\n            $resources = Join-Path $InstallRoot 'resources'\n            if (-not ((Test-Path -LiteralPath $inline -PathType Container) -and (Test-AclHasRule $inline $rules.Inline) -and (Test-AclHasRule $resources $rules.Parent))) {\n                $Manifest.errors += '界面热更新锁定未完成，请检查权限并以管理员身份重试。'\n                Write-WarnLine $Manifest.errors[-1]\n            }\n        } else {\n            Unlock-LeigodHotUpdate $InstallRoot\n        }\n        return\n    }"
+  },
+  {
+    "old": "    if ($Root) { $argLine += ' -Root \"' + $Root + '\"' }\n    if ($KeepUpdates) { $argLine += ' -KeepUpdates' }\n    if ($NoHosts) { $argLine += ' -NoHosts' }\n    if ($HostsFile) { $argLine += ' -HostsFile \"' + $HostsFile + '\"' }",
+    "new": "    if ($Root) { $argLine += ' -Root \"' + $Root + '\"' }\n    if ($KeepUpdates) { $argLine += ' -KeepUpdates' }\n    if ($LockRendererUpdates) { $argLine += ' -LockRendererUpdates' }\n    if ($NoHosts) { $argLine += ' -NoHosts' }\n    if ($HostsFile) { $argLine += ' -HostsFile \"' + $HostsFile + '\"' }"
+  },
+  {
+    "old": "        Set-Variable -Name KeepUpdates -Scope Script -Value (-not $freeze)\n    }\n    Write-Step '本次选择'\n    foreach ($choice in $choices) {",
+    "new": "        Set-Variable -Name KeepUpdates -Scope Script -Value (-not $freeze)\n    }\n    if ($KeepUpdates -and -not $NonInteractive -and -not $NoPause) {\n        $script:LockRendererUpdates = Read-FeatureChoice '单独锁定界面热更新，防止启动时覆盖补丁（完整升级或卸载前先还原）' $true\n    }\n    Write-Log ('锁定界面热更新：' + [bool]($freeze -or $LockRendererUpdates))\n    Write-Step '本次选择'\n    foreach ($choice in $choices) {"
+  },
+  {
+    "old": "        Write-Ok ('备份与还原脚本已写入：' + $backupPath)\n\n        Write-Step '完成'\n        Write-Log ''",
+    "new": "        Write-Ok ('备份与还原脚本已写入：' + $backupPath)\n\n        if ($manifest.errors -contains '界面热更新锁定未完成，请检查权限并以管理员身份重试。') {\n            throw '界面热更新目录未成功锁定；备份和还原脚本已经保存。'\n        }\n        Write-Step '完成'\n        Write-Log ''"
+  }
+]
